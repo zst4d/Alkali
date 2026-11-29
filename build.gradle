@@ -1,0 +1,201 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath "net.minecraftforge.gradle:ForgeGradle:2.3-SNAPSHOT"
+        classpath "org.spongepowered:mixingradle:${project.mixinGradleVersion}"
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle.forge'
+apply plugin: 'org.spongepowered.mixin'
+
+version = project.modVersion
+group = project.modGroup
+archivesBaseName = project.modId
+
+sourceCompatibility = '1.8'
+targetCompatibility = '1.8'
+compileJava.sourceCompatibility = '1.8'
+compileJava.targetCompatibility = '1.8'
+
+minecraft {
+    version = "${project.minecraftVersion}-${project.forgeVersion}"
+    runDir = 'run'
+    mappings = project.mappings
+    makeObfSourceJar = false
+}
+
+configurations {
+    embed
+    compile.extendsFrom(embed)
+}
+
+repositories {
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    mavenCentral()
+}
+
+dependencies {
+    // Mixin 0.7.11 is the last Mixin generation that boots on the 1.12.2 LaunchWrapper stack.
+    provided("org.spongepowered:mixin:${project.mixinVersion}") {
+        transitive = false
+    }
+    annotationProcessor "org.spongepowered:mixin:${project.mixinVersion}"
+    embed("org.spongepowered:mixin:${project.mixinVersion}") {
+        transitive = false
+    }
+
+    testCompile 'junit:junit:4.13.2'
+}
+
+mixin {
+    add sourceSets.main, 'mixins.alkali.refmap.json'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'mcversion', project.minecraft.version
+
+    from(sourceSets.main.resources.srcDirs) {
+        include 'mcmod.info'
+        expand 'version': project.version, 'mcversion': project.minecraft.version,
+                'modid': project.modId, 'modname': project.modName
+    }
+
+    from(sourceSets.main.resources.srcDirs) {
+        exclude 'mcmod.info'
+    }
+}
+
+jar {
+    // Bundle Mixin so the mod does not require any other mod to be installed.
+    from(configurations.embed.collect { it.isDirectory() ? it : zipTree(it) }) {
+        exclude 'LICENSE.txt', 'META-INF/MANIFEST.MF', 'META-INF/maven/**',
+                'META-INF/*.RSA', 'META-INF/*.SF', 'META-INF/*.DSA'
+    }
+
+    manifest {
+        attributes(
+                'Implementation-Title': project.modName,
+                'Implementation-Version': project.version,
+                'FMLCorePlugin': 'com.imtasell.alkali.core.AlkaliLoadingPlugin',
+                'FMLCorePluginContainsFMLMod': 'true',
+                'ForceLoadAsMod': 'true',
+                // Mixin 0.7.x needs its LaunchWrapper tweak to register the class transformer.
+                'TweakClass': 'org.spongepowered.asm.launch.MixinTweaker',
+                'MixinConfigs': 'mixins.alkali.json'
+        )
+    }
+}
+
+// ForgeGradle defaults the decompiler heap to 4 GiB, which does not fit in small
+// build containers. 2 GiB is plenty for the 1.12.2 sources.
+afterEvaluate {
+    tasks.matching { it.name.toLowerCase(Locale.ROOT).contains('decompil') }.all { task ->
+        if (task.hasProperty('maxHeapSize')) {
+            task.maxHeapSize = '2G'
+        }
+    }
+}
+
+// Dev launcher.
+//
+// Two gaps have to be closed for ./gradlew runClient|runServer to match a real
+// installation:
+//
+// 1. Mixin. The generated GradleStart hardcodes Forge's tweak class, so Mixin's
+//    transformer is never registered. GradleStart forwards unrecognised arguments to
+//    LaunchWrapper, so the tweak class is added here and the config selected with
+//    --mixin - the dev equivalent of the TweakClass/MixinConfigs manifest entries.
+//    (The coremod is loaded from the dev classpath, but its Mixins.addConfiguration()
+//    runs before Mixin's dev environment exists, so that alone would not work.)
+// 2. The mod container. FML discovers mods from its game classpath - Forge's
+//    dependencies here, not the project's output - and from JARs in run/mods. The run
+//    tasks drop a plain JAR there (MCP names, no coremod manifests, which would make
+//    FML treat it as a tweaker-only jar), so config/alkali.cfg and the toggle summary
+//    exist in the dev workspace.
+task devModJar(type: Jar, dependsOn: classes) {
+    archiveName = "${project.modId}-dev.jar"
+    from sourceSets.main.output
+}
+
+afterEvaluate {
+    ['runClient', 'runServer'].each { name ->
+        tasks.matching { it.name == name }.all { task ->
+            task.dependsOn devModJar
+            task.args '--tweakClass', 'org.spongepowered.asm.launch.MixinTweaker',
+                    '--mixin', 'mixins.alkali.json'
+            // Keeps Mixin's per-class messages ('Mixing MixinX ...', logged at DEBUG).
+            task.jvmArgs '-Dmixin.debug.verbose=true'
+            task.doFirst {
+                def modsDir = file("${project.minecraft.runDir}/mods")
+                modsDir.mkdirs()
+                copy {
+                    from devModJar.archivePath
+                    into modsDir
+                }
+            }
+        }
+    }
+}
+
+test {
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+    }
+}
+
+// The distributable JAR has to carry reobfuscated (SRG) member names. ForgeGradle
+// reobf and the plain jar share build/libs/<name>.jar, and a build that leaves the
+// plain jar behind produces a JAR whose mixins throw NoSuchFieldError on the first
+// collision in a production world. Fail the build instead of shipping that.
+task verifyReobfJar {
+    dependsOn reobfJar
+    inputs.file jar.archivePath
+    doLast {
+        def vanillaRefs = 0
+        def srgRefs = 0
+        new java.util.zip.ZipFile(jar.archivePath).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.endsWith('.class') && entry.name.startsWith('com/imtasell/')) {
+                    def text = zip.getInputStream(entry).getText('ISO-8859-1')
+                    vanillaRefs += text.findAll(/net\/minecraft/).size()
+                    srgRefs += text.findAll(/(?:func_|field_)/).size()
+                }
+            }
+        }
+        if (vanillaRefs > 0 && srgRefs == 0) {
+            throw new GradleException("${jar.archivePath.name} still contains MCP names. " +
+                    'Run ./gradlew clean build so reobfJar rewrites the jar.')
+        }
+    }
+}
+
+build.dependsOn verifyReobfJar
+
+// Synthetic microbenchmarks. Deliberately a separate source set: these are not
+// unit tests and must never gate a build.
+sourceSets {
+    benchmark {
+        java.srcDir 'src/benchmark/java'
+    }
+}
+
+task benchmark(type: JavaExec) {
+    group = 'verification'
+    description = 'Runs the synthetic allocation microbenchmarks (not an in-game benchmark).'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    main = 'com.imtasell.alkali.benchmark.AllocationBenchmark'
+}
+
+task benchmarkNoEA(type: JavaExec) {
+    group = 'verification'
+    description = 'Same microbenchmarks with escape analysis disabled, so short-lived allocations are visible.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    main = 'com.imtasell.alkali.benchmark.AllocationBenchmark'
+    jvmArgs '-XX:-DoEscapeAnalysis'
+}

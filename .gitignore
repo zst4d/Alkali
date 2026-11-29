@@ -1,0 +1,27 @@
+# Build output
+build/
+out/
+classes/
+*.class
+
+# Dev workspace
+run/
+logs/
+.gradle/
+
+# Local toolchain (JDK 8 / Gradle downloaded by the developer or CI)
+.tools/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# OS
+.DS_Store

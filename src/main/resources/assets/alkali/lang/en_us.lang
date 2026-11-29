@@ -1,0 +1,2 @@
+# Alkali ships no user-facing strings. This file only prevents FML's
+# "Missing English translation" warning at startup.

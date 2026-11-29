@@ -1,0 +1,18 @@
+[
+  {
+    "modid": "alkali",
+    "name": "Alkali",
+    "description": "Behaviour-preserving performance optimizations for Minecraft 1.12.2.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "https://github.com/ImTasell/Alkali",
+    "authorList": ["ImTasell"],
+    "credits": "Design inspired by Lithium (JellySquid) for modern Minecraft.",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": [],
+    "requiredMods": [],
+    "clientSideOnly": false,
+    "serverSideOnly": false
+  }
+]
