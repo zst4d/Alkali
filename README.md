@@ -20,7 +20,7 @@ before putting it on a production server.
 | Component | Version |
 |---|---|
 | Minecraft | 1.12.2 |
-| Forge | **1.12.2 build 2460 or newer** (declared as `required-after:forge@[14.23.0.2460,)`; smoke-tested on 14.23.0.2486 and 14.23.5.2847+; compile target 14.23.5.2847) |
+| Forge | **1.12.2 build 2460 or newer** (declared as `required-after:forge@[14.23.0.2460,)`; smoke-tested on 14.23.0.2486, 14.23.5.2847 and 14.23.5.2860; compile target 14.23.5.2847) |
 | Java | 8 |
 | Mappings | MCP `stable_39` |
 | Build system | ForgeGradle 2.3 + Gradle 4.10.3 |
@@ -30,9 +30,10 @@ before putting it on a production server.
 artifacts after it, so ForgeGradle 2.3 cannot build against 2851+. Because `@Mod`
 declares `dependencies = "required-after:forge@[14.23.0.2460,)"` and nothing in the mod
 uses a newer Forge API, one JAR covers every 1.12.2 build from 2460 onward, including
-the 2851-2860 builds that only exist as runtime jars. Forge never published a 1.12.2
-build 2460 itself (that number is 1.12.1 only), so the floor was smoke-tested on the
-oldest published 1.12.2 build, 14.23.0.2486 - see
+the 2851+ builds that only exist as runtime jars - 14.23.5.2860 was launched
+successfully ([docs/TESTING.md](docs/TESTING.md#5-newest-tested-build-142352860)).
+Forge never published a 1.12.2 build 2460 itself (that number is 1.12.1 only), so the
+floor was smoke-tested on the oldest published 1.12.2 build, 14.23.0.2486 - see
 [docs/TESTING.md](docs/TESTING.md#4-old-forge-build-142302486).
 
 ## Installation

@@ -15,6 +15,7 @@ this repository. Anything not executed is listed explicitly in
 | Mappings | MCP `stable_39` |
 | Server test | 1.12.2 Forge installer, `--installServer`, flat world, 85 s uptime |
 | Old-build server test | 1.12.2 Forge **14.23.0.2486** (oldest 1.12.2 build on Forge's Maven), same JAR and world |
+| Newest-build server test | 1.12.2 Forge **14.23.5.2860** (runtime-only build, no `userdev`), same JAR and world |
 | Dev launcher | `./gradlew runServer` (ForgeGradle 2.3 launcher, flat world) |
 
 ## 1. Build
@@ -130,10 +131,44 @@ The sixth mod is `mercurius_updater`, the updater that the 2486 installer adds t
 `mods/` itself. Exit status 0, no `Injection warning`/`Critical injection failure`, no
 exceptions while ticking, and the only `ERROR` line is FML's usual `FML appears to be
 missing any signature data`. Section 3 was repeated with the same JAR on 14.23.5.2847
-(exit 0, 3/3, `Done (3.117s)`), so both ends of the supported range were exercised
-with the current code.
+(exit 0, 3/3, `Done (3.117s)`), and the newest build is covered in section 5.
 
-## 5. Development workspace (runServer)
+## 5. Newest tested build (14.23.5.2860)
+
+Forge stopped publishing `userdev` artifacts for 1.12.2 after 14.23.5.2847, so 2851
+and later - including **14.23.5.2860** - exist only as runtime jars and cannot be
+compiled against with ForgeGradle 2.3. The `@Mod` dependency range
+`required-after:forge@[14.23.0.2460,)` already admits them, so supporting them is a
+matter of verification rather than code.
+
+The official 14.23.5.2860 installer was run with `--installServer` in a fresh
+directory, the same JAR was placed in `mods/`, and the same flat world ran for 45 s
+before `stop`:
+
+```
+[FML]: Forge Mod Loader version 14.23.5.2860 for Minecraft 1.12.2 loading
+[FML]: Loading tweaker org.spongepowered.asm.launch.MixinTweaker from alkali-0.1.0.jar
+[FML]: Forge Mod Loader has identified 5 mods to load
+[alkali]: Optimisations enabled: 3/3
+Done (1.259s)! For help, type "help" or "?"
+```
+
+A second run with `-Dmixin.debug.verbose=true` confirmed that all three patches were
+transformed into the obfuscated classes, with no injection warnings:
+
+```
+[mixin]: Mixing MixinWorld from mixins.alkali.json into net.minecraft.world.World
+[mixin]: Mixing MixinEntityLivingBase from mixins.alkali.json into net.minecraft.entity.EntityLivingBase
+[mixin]: Mixing MixinBlock from mixins.alkali.json into net.minecraft.block.Block
+[alkali]: Optimisations enabled: 3/3
+Done (1.201s)! For help, type "help" or "?"
+```
+
+Exit status 0 both times, no exception during 45 s of ticking with entities moving and
+colliding, and a clean stop. Forge's promotions list 14.23.5.2864 as the latest 1.12.2
+build; it belongs to the same generation as 2860 but was not tested here.
+
+## 6. Development workspace (runServer)
 
 The generated ForgeGradle launcher passes only Forge's tweak class, so `build.gradle`
 adds `--tweakClass org.spongepowered.asm.launch.MixinTweaker --mixin
@@ -175,7 +210,7 @@ the three options, and the toggle summary is printed. The same toggles drive the
 patches in this run, because the mod container and the mixins resolve the same
 `Toggles` class from the launcher classpath.
 
-## 6. Client-only safety
+## 7. Client-only safety
 
 Alkali contains no `@SideOnly(Side.CLIENT)` classes, no client-only imports, no
 renderer hooks and no reference to `net.minecraft.client.*` or

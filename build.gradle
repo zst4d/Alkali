@@ -152,7 +152,10 @@ test {
 // The distributable JAR has to carry reobfuscated (SRG) member names. ForgeGradle
 // reobf and the plain jar share build/libs/<name>.jar, and a build that leaves the
 // plain jar behind produces a JAR whose mixins throw NoSuchFieldError on the first
-// collision in a production world. Fail the build instead of shipping that.
+// collision in a production world. Pin the order (jar then reobf) and fail the build
+// if the result still has MCP names.
+jar.finalizedBy reobfJar
+
 task verifyReobfJar {
     dependsOn reobfJar
     inputs.file jar.archivePath
